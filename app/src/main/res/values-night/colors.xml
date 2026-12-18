@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0B141C</color>
+    <color name="surface">#15222E</color>
+    <color name="surface_variant">#1E2F3F</color>
+    <color name="on_surface">#E6EEF4</color>
+    <color name="on_surface_muted">#9DB0C0</color>
+    <color name="primary">#2FD3B8</color>
+    <color name="on_primary">#00332B</color>
+    <color name="primary_container">#0B4A40</color>
+    <color name="on_primary_container">#B9F2E6</color>
+    <color name="accent">#7FB3F0</color>
+    <color name="outline">#33485C</color>
+    <color name="success">#5FD08A</color>
+    <color name="warning">#FFC65C</color>
+    <color name="warning_container">#4A3708</color>
+    <color name="error">#FF8A80</color>
+    <color name="code_bg">#081119</color>
+    <color name="code_text">#C9E7DE</color>
+    <color name="brand_green">#35E065</color>
+    <color name="ic_launcher_background">#031713</color>
+</resources>

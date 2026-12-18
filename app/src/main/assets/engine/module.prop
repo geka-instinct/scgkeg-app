@@ -1,0 +1,6 @@
+id=scgkeg-app
+name=SCGKEG App (engine fork)
+version=v0.1.0-app
+versionCode=1
+author=GEKA
+description=Standalone app fork of the SCGKEG engine. Independent from the KernelSU module project.

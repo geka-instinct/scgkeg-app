@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Telegram paper-plane glyph, tinted by the caller. -->
+    <path android:fillColor="#FF000000"
+        android:pathData="M9.04,15.31l-0.38,5.32c0.54,0 0.78,-0.23 1.06,-0.5l2.55,-2.36 5.28,3.87c0.97,0.53 1.66,0.25 1.92,-0.9l3.48,-16.3c0.31,-1.41 -0.51,-1.96 -1.45,-1.61L1.85,9.6c-1.39,0.54 -1.37,1.32 -0.24,1.67l5.21,1.63L18.9,5.3c0.57,-0.38 1.09,-0.17 0.66,0.21L9.04,15.31z"/>
+</vector>

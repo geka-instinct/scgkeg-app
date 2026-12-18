@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome small icon for the supervisor notification. The full-color
+     launcher artwork (tower + shield + wordmark) is not legible or valid
+     as a status-bar silhouette, so this keeps only tower + Wi-Fi arcs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M3,8.5a14,14 0 0,1 18,0l-2,2a11,11 0 0,0 -14,0z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M6,11.5a9,9 0 0,1 12,0l-2,2a6,6 0 0,0 -8,0z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M12,12.2a1.8,1.8 0 1,0 0.001,0zM11,14h2l2.7,7h-2.2L12,17.2 10.5,21H8.3z"/>
+</vector>

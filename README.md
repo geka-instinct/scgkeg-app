@@ -96,7 +96,7 @@ Canonical build is Gradle (wrapper pinned to Gradle 8.7, AGP 8.5.2,
 Kotlin 1.9.24, JDK 17):
 
 ```
-./gradlew assembleDebug
+bash gradlew assembleDebug
 ```
 
 `build-apk.sh` is an equivalent manual pipeline

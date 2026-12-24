@@ -222,6 +222,24 @@ object I18n {
     }
 
     private val AR: Map<String, String> = mapOf(
+        "Appearance" to "المظهر",
+        "Choose a visual identity and a navigation style independently; each is saved separately." to "اختار هوية بصرية وطريقة تنقل بشكل مستقل؛ كل اختيار بيتحفظ لوحده.",
+        "Visual identity" to "الهوية البصرية",
+        "Selected" to "المحدد",
+        "Choose visual identity" to "اختيار الهوية البصرية",
+        "Navigation style" to "طريقة التنقل",
+        "Choose navigation style" to "اختيار طريقة التنقل",
+        "Legacy" to "Legacy",
+        "Signal" to "Signal",
+        "Prism" to "Prism",
+        "Field" to "Field",
+        "Terminal" to "Terminal",
+        "Tabs" to "تبويبات",
+        "Rail" to "شريط جانبي",
+        "Lanes" to "مسارات",
+        "Dock" to "شريط سفلي",
+        "Selector" to "قائمة اختيار",
+        "Go to section" to "الانتقال إلى قسم",
         // tabs / header
         "Dashboard" to "الرئيسية", "Devices" to "الأجهزة", "Limits" to "الحدود",
         "Portal" to "البورتال", "Diagnose" to "التشخيص", "About" to "حول",

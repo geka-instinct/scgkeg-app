@@ -11,6 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.text.TextWatcher
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.graphics.Rect
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -30,6 +32,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -46,11 +49,11 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * SCGKEG app — live-updating multi-window layout: six sections behind a bottom
- * navigation bar (Dashboard, Devices, Limits, Portal, Diagnostics,
- * About), each its own scrollable screen whose state is preserved when
- * switching, with expandable detail cards (chevron, collapsed by default
- * where the detail is secondary; primary actions always visible).
+ * SCGKEG app — six state-preserving screens (Dashboard, Devices, Limits,
+ * Portal, Diagnostics, About) with independent identity and navigation
+ * preferences. Navigation can use bottom tabs, a rail, horizontal lanes,
+ * a dock, or a section selector. Each page stays attached while switching,
+ * with expandable detail cards and primary actions kept visible.
  *
  * Honest privilege model, shown in the UI and enforced in code: root
  * (CAP_NET_ADMIN) does everything. Shizuku's power depends on its real
@@ -171,6 +174,10 @@ class MainActivity : Activity() {
     private val sections = mutableListOf<View>()
     private val navItems = mutableListOf<LinearLayout>()
     private var currentSection = 0
+    private var visualIdentity = UiIdentity.LEGACY
+    private var navigationStyle = UiNavigation.TABS
+    private var navSpinner: Spinner? = null
+    private var horizontalNavScroll: HorizontalScrollView? = null
 
     @Volatile private var rootOk = false
     @Volatile private var engineReady = false
@@ -308,6 +315,9 @@ class MainActivity : Activity() {
         if (!savedPrefs.contains("lang"))
             savedPrefs.edit().putString("lang", lang)
                 .putBoolean("plain_ar", lang == "ar-EG").apply()
+        visualIdentity = UiIdentity.from(savedPrefs.getString("ui_identity", "legacy"))
+        navigationStyle = UiNavigation.from(savedPrefs.getString("ui_navigation", "tabs"))
+        currentSection = savedPrefs.getInt("ui_current_section", 0).coerceIn(0, 5)
         liveEnabled = prefs().getBoolean("live_enabled", true)
         liveIntervalSec = prefs().getInt("live_interval_sec", 3)
             .takeIf { it in listOf(2, 3, 5, 10) } ?: 3
@@ -405,14 +415,24 @@ class MainActivity : Activity() {
     // ---- design helpers ---------------------------------------------------
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-    private fun color(id: Int): Int = getColor(id)
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+    private fun color(id: Int): Int {
+        val name = try { resources.getResourceEntryName(id) } catch (_: Exception) { "" }
+        return UiCustomization.color(visualIdentity, isNightMode(), name) ?: getColor(id)
+    }
+
     private fun toast(msg: String) =
         Toast.makeText(this, I18n.tr(msg, lang), Toast.LENGTH_LONG).show()
 
     private fun roundedBg(fill: Int, radiusDp: Int, stroke: Int? = null): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(radiusDp).toFloat()
+            val identityRadius = if (radiusDp <= 0 || radiusDp >= 999) radiusDp
+                else UiCustomization.cornerRadius(visualIdentity, radiusDp)
+            cornerRadius = dp(identityRadius).toFloat()
             setColor(fill)
             if (stroke != null) setStroke(dp(1), stroke)
         }
@@ -428,7 +448,14 @@ class MainActivity : Activity() {
     private fun text(s: String, size: Float, colorId: Int = R.color.on_surface,
                      bold: Boolean = false): TextView = TextView(this).apply {
         text = I18n.tr(s, lang); textSize = size; setTextColor(color(colorId))
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        typeface = when {
+            visualIdentity == UiIdentity.TERMINAL && size >= 16f ->
+                Typeface.create(Typeface.MONOSPACE, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            visualIdentity == UiIdentity.FIELD && bold ->
+                Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            bold -> Typeface.DEFAULT_BOLD
+            else -> typeface
+        }
         setLineSpacing(0f, 1.15f)
     }
 
@@ -436,7 +463,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         background = roundedBg(color(R.color.surface), 16, color(R.color.outline))
         setPadding(dp(16), dp(14), dp(16), dp(14))
-        elevation = dp(1).toFloat()
+        elevation = dp(UiCustomization.cardElevationDp(visualIdentity)).toFloat()
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) }
@@ -704,9 +731,155 @@ class MainActivity : Activity() {
         hintViews.add(this)
     }
 
-    // ---- UI construction: shell + bottom navigation -----------------------
+    // ---- UI construction: independent identity + navigation systems --------
+
+    private data class NavigationPage(val icon: Int, val label: String)
+
+    private fun navigationPages() = listOf(
+        NavigationPage(R.drawable.ic_dashboard, "Dashboard"),
+        NavigationPage(R.drawable.ic_devices, "Devices"),
+        NavigationPage(R.drawable.ic_speed, "Limits"),
+        NavigationPage(R.drawable.ic_portal, "Portal"),
+        NavigationPage(R.drawable.ic_doctor, "Diagnose"),
+        NavigationPage(R.drawable.ic_info, "About")
+    )
+
+    private fun navigationItem(index: Int, style: UiNavigation): LinearLayout {
+        val page = navigationPages()[index]
+        val lane = style == UiNavigation.LANES
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(52)
+            isClickable = true
+            isFocusable = true
+            contentDescription = tr(page.label)
+            if (lane) {
+                addView(text(page.label, 13f, R.color.on_surface_muted, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                })
+                background = roundedBg(color(R.color.surface_variant), 999)
+            } else {
+                addView(icon(page.icon, if (style == UiNavigation.RAIL) 22 else 23,
+                    R.color.on_surface_muted))
+                addView(text(page.label, if (style == UiNavigation.RAIL) 10f else 11f,
+                    R.color.on_surface_muted, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            setOnClickListener { selectSection(index) }
+        }
+        item.layoutParams = when (style) {
+            UiNavigation.TABS -> LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            UiNavigation.RAIL -> LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(68)).apply {
+                topMargin = dp(3); bottomMargin = dp(3)
+            }
+            UiNavigation.LANES -> LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(4); marginEnd = dp(4)
+            }
+            UiNavigation.DOCK -> LinearLayout.LayoutParams(
+                dp(68), ViewGroup.LayoutParams.WRAP_CONTENT)
+            UiNavigation.SELECTOR -> LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        navItems.add(item)
+        return item
+    }
+
+    private fun horizontalNavigation(style: UiNavigation, dock: Boolean): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(color(R.color.surface), 0)
+            if (dock) elevation = dp(3).toFloat()
+            setPadding(dp(4), dp(5), dp(4), dp(7))
+            if (style == UiNavigation.TABS) {
+                navigationPages().indices.forEach { addView(navigationItem(it, style)) }
+            } else {
+                val strip = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    navigationPages().indices.forEach { addView(navigationItem(it, style)) }
+                }
+                val scroll = HorizontalScrollView(this@MainActivity).apply {
+                    isFillViewport = false
+                    isHorizontalFadingEdgeEnabled = true
+                    setFadingEdgeLength(dp(20))
+                    clipToPadding = false
+                    addView(strip)
+                }
+                if (dock) horizontalNavScroll = scroll
+                addView(scroll, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+
+    private fun railNavigation(): View = ScrollView(this).apply {
+        isFillViewport = true
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(dp(16))
+        setPadding(dp(4), dp(8), dp(4), dp(8))
+        val strip = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            navigationPages().indices.forEach { addView(navigationItem(it, UiNavigation.RAIL)) }
+        }
+        addView(strip)
+    }
+
+    private fun lanesNavigation(): View = HorizontalScrollView(this).apply {
+        this@MainActivity.horizontalNavScroll = this
+        isFillViewport = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(dp(16))
+        clipToPadding = false
+        setPadding(dp(8), dp(4), dp(8), dp(2))
+        val strip = LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            navigationPages().indices.forEach { addView(navigationItem(it, UiNavigation.LANES)) }
+        }
+        addView(strip)
+    }
+
+    private fun selectorNavigation(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(2), dp(16), dp(4))
+        addView(text("Go to section", 13f, R.color.on_surface_muted, bold = true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val labels = navigationPages().map { tr(it.label) }
+        val spinner = Spinner(this@MainActivity).apply {
+            adapter = ArrayAdapter(this@MainActivity,
+                android.R.layout.simple_spinner_item, labels).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            background = roundedBg(color(R.color.surface), 12, color(R.color.outline))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            contentDescription = tr("Go to section")
+            setSelection(currentSection, false)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?,
+                                           position: Int, id: Long) {
+                    if (position != currentSection) selectSection(position)
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        }
+        navSpinner = spinner
+        addView(spinner, LinearLayout.LayoutParams(dp(190), dp(48)))
+    }
 
     private fun buildUi(): View {
+        navItems.clear()
+        navSpinner = null
+        horizontalNavScroll = null
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(color(R.color.bg))
@@ -728,9 +901,6 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(14), 0, 0, 0)
                     addView(text("SCGKEG", 26f, bold = true))
-                    // Same branding as the icon: smaller, green,
-                    // flowing smooth italic/script, by lowercase and
-                    // GEKA caps, tucked under the EG of SCGKEG.
                     addView(TextView(this@MainActivity).apply {
                         text = "by GEKA"
                         textSize = 15f
@@ -755,11 +925,9 @@ class MainActivity : Activity() {
         }
         rootLayout.addView(header)
 
-        // Section screens (state preserved: all stay attached, one visible)
-        val frame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
+        // All six page trees remain attached, preserving forms and scroll positions.
+        val frame = FrameLayout(this)
+        sections.clear()
         sections.add(sectionScroll(buildDashboard()))
         sections.add(sectionScroll(buildDevices()))
         sections.add(sectionScroll(buildLimits()))
@@ -767,47 +935,44 @@ class MainActivity : Activity() {
         sections.add(sectionScroll(buildDiagnostics()))
         sections.add(sectionScroll(buildAbout()))
         sections.forEachIndexed { i, v ->
-            v.visibility = if (i == 0) View.VISIBLE else View.GONE
+            v.visibility = if (i == currentSection) View.VISIBLE else View.GONE
             frame.addView(v)
         }
-        rootLayout.addView(frame)
 
-        // Bottom navigation
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = roundedBg(color(R.color.surface), 0)
-            elevation = dp(4).toFloat()
-            setPadding(dp(4), dp(6), dp(4), dp(8))
-        }
-        val tabs = listOf(
-            R.drawable.ic_dashboard to "Dashboard",
-            R.drawable.ic_devices to "Devices",
-            R.drawable.ic_speed to "Limits",
-            R.drawable.ic_portal to "Portal",
-            R.drawable.ic_doctor to "Diagnose",
-            R.drawable.ic_info to "About"
-        )
-        tabs.forEachIndexed { index, (iconId, label) ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                minimumHeight = dp(56)
-                isClickable = true
-                isFocusable = true
-                contentDescription = label
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(icon(iconId, 24, R.color.on_surface_muted))
-                addView(text(label, 11f, R.color.on_surface_muted, bold = true)
-                    .apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
-                setOnClickListener { selectSection(index) }
+        when (navigationStyle) {
+            UiNavigation.RAIL -> {
+                val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                body.addView(railNavigation(), LinearLayout.LayoutParams(dp(78),
+                    ViewGroup.LayoutParams.MATCH_PARENT))
+                body.addView(frame, LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+                rootLayout.addView(body, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             }
-            navItems.add(item)
-            nav.addView(item)
+            UiNavigation.LANES -> {
+                rootLayout.addView(lanesNavigation(), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                rootLayout.addView(frame, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            UiNavigation.SELECTOR -> {
+                rootLayout.addView(selectorNavigation(), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                rootLayout.addView(frame, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            UiNavigation.TABS, UiNavigation.DOCK -> {
+                rootLayout.addView(frame, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                rootLayout.addView(horizontalNavigation(navigationStyle,
+                    dock = navigationStyle == UiNavigation.DOCK), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
         }
-        rootLayout.addView(nav)
-        selectSection(0)
+        selectSection(currentSection)
         lockOverlay = buildLockOverlay()
+        window.statusBarColor = color(R.color.bg)
+        window.navigationBarColor = color(R.color.bg)
         return FrameLayout(this).apply {
             addView(rootLayout)
             addView(lockOverlay)
@@ -828,17 +993,37 @@ class MainActivity : Activity() {
     }
 
     private fun selectSection(index: Int) {
-        currentSection = index
+        if (sections.isEmpty()) return
+        currentSection = index.coerceIn(0, sections.lastIndex)
+        prefs().edit().putInt("ui_current_section", currentSection).apply()
         sections.forEachIndexed { i, v ->
-            v.visibility = if (i == index) View.VISIBLE else View.GONE
+            v.visibility = if (i == currentSection) View.VISIBLE else View.GONE
         }
         navItems.forEachIndexed { i, item ->
-            val selected = i == index
-            val tint = if (selected) R.color.primary else R.color.on_surface_muted
-            (item.getChildAt(0) as ImageView).drawable?.mutate()?.setTint(color(tint))
-            (item.getChildAt(1) as TextView).setTextColor(color(tint))
-            item.background = if (selected)
-                roundedBg(color(R.color.primary_container), 14) else null
+            val selected = i == currentSection
+            val dockSelected = selected && navigationStyle == UiNavigation.DOCK
+            val iconTint = if (dockSelected) R.color.on_primary else if (selected)
+                R.color.primary else R.color.on_surface_muted
+            val labelTint = if (dockSelected) R.color.on_primary else if (selected)
+                R.color.on_primary_container else R.color.on_surface_muted
+            if (item.childCount == 2) {
+                (item.getChildAt(0) as ImageView).drawable?.mutate()?.setTint(color(iconTint))
+                (item.getChildAt(1) as TextView).setTextColor(color(labelTint))
+            } else {
+                (item.getChildAt(0) as TextView).setTextColor(color(labelTint))
+            }
+            item.background = when {
+                selected && dockSelected -> roundedBg(color(R.color.primary), 14)
+                selected -> roundedBg(color(R.color.primary_container), 14)
+                navigationStyle == UiNavigation.LANES ->
+                    roundedBg(color(R.color.surface_variant), 999)
+                else -> null
+            }
+        }
+        navSpinner?.let { if (it.selectedItemPosition != currentSection)
+            it.setSelection(currentSection, false) }
+        if (navigationStyle == UiNavigation.DOCK || navigationStyle == UiNavigation.LANES) {
+            horizontalNavScroll?.post { scrollActiveNavigationItemIntoView() }
         }
         // Switching tabs reads that tab's data immediately, live.
         if (foreground && liveEnabled && rootOk && engineReady)
@@ -846,7 +1031,14 @@ class MainActivity : Activity() {
         // Portal open auto-reads the hotspot config (M17) so the
         // join QR is not silently stale; typed-but-unsaved edits
         // are never overwritten by the read.
-        if (index == 3 && foreground) refreshWifiConfig(auto = true)
+        if (currentSection == 3 && foreground) refreshWifiConfig(auto = true)
+    }
+
+    private fun scrollActiveNavigationItemIntoView() {
+        val scroll = horizontalNavScroll ?: return
+        val item = navItems.getOrNull(currentSection) ?: return
+        if (scroll.width <= 0 || item.width <= 0) return
+        item.requestRectangleOnScreen(Rect(0, 0, item.width, item.height), true)
     }
 
     // ---- Dashboard --------------------------------------------------------
@@ -2392,6 +2584,31 @@ class MainActivity : Activity() {
         // Warnings center first, then settings, then FAQ / honest
         // limits / how it works, and app info + channels last.
         page.addView(buildNoticesCard(5))
+
+        page.addView(card().apply {
+            addView(sectionHeader(R.drawable.ic_settings, "Appearance"))
+            addView(text(
+                "Choose a visual identity and a navigation style independently; each is saved separately.",
+                13f, R.color.on_surface_muted).apply { setPadding(0, dp(8), 0, 0) })
+            addView(text("Visual identity", 14f, bold = true)
+                .apply { setPadding(0, dp(10), 0, 0) })
+            addView(row(
+                text("Selected", 13f, R.color.on_surface_muted)
+                    .apply { setPaddingRelative(0, 0, dp(8), 0) },
+                text(visualIdentity.label, 13f, bold = true)
+            ).apply { setPadding(0, dp(4), 0, 0) })
+            addView(button("Choose visual identity", primary = true) {
+                showIdentityPicker()
+            })
+            addView(text("Navigation style", 14f, bold = true)
+                .apply { setPadding(0, dp(8), 0, 0) })
+            addView(row(
+                text("Selected", 13f, R.color.on_surface_muted)
+                    .apply { setPaddingRelative(0, 0, dp(8), 0) },
+                text(navigationStyle.label, 13f, bold = true)
+            ).apply { setPadding(0, dp(4), 0, 0) })
+            addView(button("Choose navigation style") { showNavigationPicker() })
+        })
 
         page.addView(card().apply {
             addView(sectionHeader(R.drawable.ic_info, "Language"))
@@ -4157,6 +4374,42 @@ class MainActivity : Activity() {
         toast(if (enabled) "Live updates on" else "Live updates off")
         // Rebuild so toggle/interval button highlighting is truthful.
         recreate()
+    }
+
+    private fun showIdentityPicker() {
+        val choices = UiIdentity.entries
+        AlertDialog.Builder(this)
+            .setTitle(tr("Choose visual identity"))
+            .setSingleChoiceItems(choices.map { tr(it.label) }.toTypedArray(),
+                choices.indexOf(visualIdentity)) { dialog, which ->
+                val selected = choices[which]
+                dialog.dismiss()
+                if (selected != visualIdentity) {
+                    visualIdentity = selected
+                    prefs().edit().putString("ui_identity", selected.key).apply()
+                    recreate()
+                }
+            }
+            .setNegativeButton(tr("Cancel"), null)
+            .show()
+    }
+
+    private fun showNavigationPicker() {
+        val choices = UiNavigation.entries
+        AlertDialog.Builder(this)
+            .setTitle(tr("Choose navigation style"))
+            .setSingleChoiceItems(choices.map { tr(it.label) }.toTypedArray(),
+                choices.indexOf(navigationStyle)) { dialog, which ->
+                val selected = choices[which]
+                dialog.dismiss()
+                if (selected != navigationStyle) {
+                    navigationStyle = selected
+                    prefs().edit().putString("ui_navigation", selected.key).apply()
+                    recreate()
+                }
+            }
+            .setNegativeButton(tr("Cancel"), null)
+            .show()
     }
 
     /** Language dropdown: alphabetical list, each entry labelled in

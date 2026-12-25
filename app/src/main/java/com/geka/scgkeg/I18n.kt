@@ -1022,6 +1022,9 @@ object I18n {
         "🧪 The trial is running on one device (\$v) with method \$w, \$x left. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 التجربة شغالة على جهاز واحد (\$v) بطريقة \$w، فاضل \$x. الانتهاء بيتنفذ بفحص الصحة والمراقب والمشرف؛ لو التنضيف فشل بيتقال صراحة، عمره ما يتقال اتنضف.",
         "🧪 The trial is running on one device (\$v) with method \$w. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 التجربة شغالة على جهاز واحد (\$v) بطريقة \$w. الانتهاء بيتنفذ بفحص الصحة والمراقب والمشرف؛ لو التنضيف فشل بيتقال صراحة، عمره ما يتقال اتنضف.",
         "🧪 Trial started on the chosen device for two minutes. Reconnect that device without opening any link manually, wait a minute, then check the trial report. Expiry runs through the health check and watchdog, and failed cleanup is reported explicitly." to "🧪 التجربة بدأت على الجهاز المختار لدقيقتين. أعد توصيل الجهاز ده من غير ما تفتح أي رابط يدوي، استنى دقيقة، وبعدين شوف تقرير التجربة. الانتهاء بيتنفذ بفحص الصحة والمراقب، وفشل التنضيف بيتقال صراحة.",
+        "Bandwidth" to "عرض النطاق",
+        "Traffic" to "حركة المرور",
+        "The shell engine ships inside the APK and is installed by root to /data/adb/scgkeg-app/engine with its own state directory. The app is a frontend over the existing engine scripts; shaping logic is unchanged from the module. The app presents nine independent pages matching the module's information architecture." to "محرك الشِلّ مرفق داخل ملف APK، والروت بيثبّته في /data/adb/scgkeg-app/engine بمجلد حالة خاص بيه. التطبيق واجهة لسكريبتات المحرك الحالية؛ منطق تشكيل السرعة ما اتغيرش عن الموديول. التطبيق بيعرض تسع صفحات مستقلة مطابقة لبنية المعلومات بتاعة الموديول.",
         "Nothing to copy" to "لا حاجة للنسخ",
     )
 }

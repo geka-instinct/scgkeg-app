@@ -1035,6 +1035,9 @@ object LangKo {
         "🧪 The trial is running on one device (\$v) with method \$w, \$x left. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 단일 기기 시험(\$v) 방법 \$w, \$x 남음. 만료는 건강, watchdog, 감독자를 거칩니다. 정리가 실패하면 명시 보고되고 깨끗하다고 절대 주장하지 않습니다.",
         "🧪 The trial is running on one device (\$v) with method \$w. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 단일 기기 시험(\$v) 방법 \$w. 만료는 건강, watchdog, 감독자를 거칩니다. 정리가 실패하면 명시 보고되고 깨끗하다고 절대 주장하지 않습니다.",
         "🧪 Trial started on the chosen device for two minutes. Reconnect that device without opening any link manually, wait a minute, then check the trial report. Expiry runs through the health check and watchdog, and failed cleanup is reported explicitly." to "🧪 선택 기기에서 시험을 2분 시작했습니다. 링크를 수동으로 열지 않고 다시 연결해 1분 기다리고 보고를 보세요. 만료는 건강과 watchdog을 거치고 정리 실패는 명시적입니다.",
+        "Bandwidth" to "대역폭",
+        "Traffic" to "트래픽",
+        "The shell engine ships inside the APK and is installed by root to /data/adb/scgkeg-app/engine with its own state directory. The app is a frontend over the existing engine scripts; shaping logic is unchanged from the module. The app presents nine independent pages matching the module's information architecture." to "셸 엔진은 APK에 포함되며 root가 /data/adb/scgkeg-app/engine에 자체 상태 디렉터리와 함께 설치합니다. 앱은 기존 엔진 스크립트의 프런트엔드이며 트래픽 제어 로직은 모듈과 동일합니다. 앱은 모듈의 정보 구조에 맞춘 9개의 독립 페이지를 제공합니다.",
         "Nothing to copy" to "복사할 것이 없습니다",
     )
 }

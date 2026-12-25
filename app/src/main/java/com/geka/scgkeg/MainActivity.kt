@@ -49,8 +49,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
- * SCGKEG app — six state-preserving screens (Dashboard, Devices, Limits,
- * Portal, Diagnostics, About) with independent identity and navigation
+ * SCGKEG app — nine state-preserving pages (Overview, Bandwidth,
+ * Devices, Portal, Traffic, Quotas, Diagnostics, Settings, Appearance) with independent identity and navigation
  * preferences. Navigation can use bottom tabs, a rail, horizontal lanes,
  * a dock, or a section selector. Each page stays attached while switching,
  * with expandable detail cards and primary actions kept visible.
@@ -109,6 +109,7 @@ class MainActivity : Activity() {
 
     // Limits views
     private lateinit var limitsOutput: TextView
+    private lateinit var quotaOutput: TextView
     private lateinit var timersText: TextView
     private lateinit var quotasText: TextView
     private lateinit var capabilitiesText: TextView
@@ -165,6 +166,7 @@ class MainActivity : Activity() {
     private lateinit var settingsText: TextView
     private lateinit var versionText: TextView
     private lateinit var analyticsText: TextView
+    private lateinit var historyText: TextView
     private lateinit var logsText: TextView
 
     private lateinit var busyBar: ProgressBar
@@ -317,7 +319,20 @@ class MainActivity : Activity() {
                 .putBoolean("plain_ar", lang == "ar-EG").apply()
         visualIdentity = UiIdentity.from(savedPrefs.getString("ui_identity", "legacy"))
         navigationStyle = UiNavigation.from(savedPrefs.getString("ui_navigation", "tabs"))
-        currentSection = savedPrefs.getInt("ui_current_section", 0).coerceIn(0, 5)
+        val savedPageVersion = savedPrefs.getInt("ui_page_version", 0)
+        val savedSection = savedPrefs.getInt("ui_current_section", 0)
+        currentSection = if (savedPageVersion >= 1) savedSection.coerceIn(0, 8)
+            else when (savedSection) {
+                0 -> 0 // Dashboard -> Overview
+                1 -> 2 // Devices stays Devices
+                2 -> 1 // Limits -> Bandwidth
+                3 -> 3 // Portal stays Portal
+                4 -> 6 // Diagnostics -> Admin
+                5 -> 7 // About -> Settings
+                else -> 0
+            }
+        if (savedPageVersion < 1)
+            savedPrefs.edit().putInt("ui_page_version", 1).apply()
         liveEnabled = prefs().getBoolean("live_enabled", true)
         liveIntervalSec = prefs().getInt("live_interval_sec", 3)
             .takeIf { it in listOf(2, 3, 5, 10) } ?: 3
@@ -402,7 +417,7 @@ class MainActivity : Activity() {
         val ageSec = if (lastLiveOkAt == 0L) -1
             else (System.currentTimeMillis() - lastLiveOkAt) / 1000
         liveText.text = when {
-            !liveEnabled -> tr("⏸ Live updates off — enable in About or tap Refresh status.")
+            !liveEnabled -> tr("⏸ Live updates off — enable on the Appearance page or tap Refresh status.")
             !rootOk || !engineReady -> tr("⏸ Live waiting for root + engine — enable them and it runs by itself.")
             ageSec < 0 -> tr("● Live — first read in progress…")
             liveFailures > 0 -> tr("⚠️ Last successful update ${ageSec}s ago — reads failing, retrying slowly.")
@@ -736,12 +751,15 @@ class MainActivity : Activity() {
     private data class NavigationPage(val icon: Int, val label: String)
 
     private fun navigationPages() = listOf(
-        NavigationPage(R.drawable.ic_dashboard, "Dashboard"),
+        NavigationPage(R.drawable.ic_dashboard, "Overview"),
+        NavigationPage(R.drawable.ic_speed, "Bandwidth"),
         NavigationPage(R.drawable.ic_devices, "Devices"),
-        NavigationPage(R.drawable.ic_speed, "Limits"),
         NavigationPage(R.drawable.ic_portal, "Portal"),
-        NavigationPage(R.drawable.ic_doctor, "Diagnose"),
-        NavigationPage(R.drawable.ic_info, "About")
+        NavigationPage(R.drawable.ic_speed, "Traffic"),
+        NavigationPage(R.drawable.ic_speed, "Quotas"),
+        NavigationPage(R.drawable.ic_doctor, "Diagnostics"),
+        NavigationPage(R.drawable.ic_settings, "Settings"),
+        NavigationPage(R.drawable.ic_info, "Appearance")
     )
 
     private fun navigationItem(index: Int, style: UiNavigation): LinearLayout {
@@ -758,6 +776,7 @@ class MainActivity : Activity() {
                 addView(text(page.label, 13f, R.color.on_surface_muted, bold = true).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 })
                 background = roundedBg(color(R.color.surface_variant), 999)
@@ -768,6 +787,7 @@ class MainActivity : Activity() {
                     R.color.on_surface_muted, bold = true).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setPadding(0, dp(2), 0, 0)
                 })
             }
@@ -775,7 +795,7 @@ class MainActivity : Activity() {
         }
         item.layoutParams = when (style) {
             UiNavigation.TABS -> LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                dp(76), ViewGroup.LayoutParams.WRAP_CONTENT)
             UiNavigation.RAIL -> LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(68)).apply {
                 topMargin = dp(3); bottomMargin = dp(3)
@@ -800,25 +820,23 @@ class MainActivity : Activity() {
             background = roundedBg(color(R.color.surface), 0)
             if (dock) elevation = dp(3).toFloat()
             setPadding(dp(4), dp(5), dp(4), dp(7))
-            if (style == UiNavigation.TABS) {
-                navigationPages().indices.forEach { addView(navigationItem(it, style)) }
-            } else {
-                val strip = LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    navigationPages().indices.forEach { addView(navigationItem(it, style)) }
+            val strip = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                navigationPages().indices.forEach {
+                    addView(navigationItem(it, style))
                 }
-                val scroll = HorizontalScrollView(this@MainActivity).apply {
-                    isFillViewport = false
-                    isHorizontalFadingEdgeEnabled = true
-                    setFadingEdgeLength(dp(20))
-                    clipToPadding = false
-                    addView(strip)
-                }
-                if (dock) horizontalNavScroll = scroll
-                addView(scroll, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
+            val scroll = HorizontalScrollView(this@MainActivity).apply {
+                isFillViewport = false
+                isHorizontalFadingEdgeEnabled = true
+                setFadingEdgeLength(dp(20))
+                clipToPadding = false
+                addView(strip)
+            }
+            horizontalNavScroll = scroll
+            addView(scroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
     private fun railNavigation(): View = ScrollView(this).apply {
@@ -925,15 +943,18 @@ class MainActivity : Activity() {
         }
         rootLayout.addView(header)
 
-        // All six page trees remain attached, preserving forms and scroll positions.
+        // All nine page trees remain attached, preserving forms and scroll positions.
         val frame = FrameLayout(this)
         sections.clear()
         sections.add(sectionScroll(buildDashboard()))
+        sections.add(sectionScroll(buildBandwidth()))
         sections.add(sectionScroll(buildDevices()))
-        sections.add(sectionScroll(buildLimits()))
         sections.add(sectionScroll(buildPortal()))
-        sections.add(sectionScroll(buildDiagnostics()))
-        sections.add(sectionScroll(buildAbout()))
+        sections.add(sectionScroll(buildTraffic()))
+        sections.add(sectionScroll(buildQuotas()))
+        sections.add(sectionScroll(buildAdmin()))
+        sections.add(sectionScroll(buildSettings()))
+        sections.add(sectionScroll(buildAppearance()))
         sections.forEachIndexed { i, v ->
             v.visibility = if (i == currentSection) View.VISIBLE else View.GONE
             frame.addView(v)
@@ -1022,7 +1043,9 @@ class MainActivity : Activity() {
         }
         navSpinner?.let { if (it.selectedItemPosition != currentSection)
             it.setSelection(currentSection, false) }
-        if (navigationStyle == UiNavigation.DOCK || navigationStyle == UiNavigation.LANES) {
+        if (navigationStyle == UiNavigation.TABS ||
+            navigationStyle == UiNavigation.DOCK ||
+            navigationStyle == UiNavigation.LANES) {
             horizontalNavScroll?.post { scrollActiveNavigationItemIntoView() }
         }
         // Switching tabs reads that tab's data immediately, live.
@@ -1221,18 +1244,14 @@ class MainActivity : Activity() {
         return page
     }
 
-    // ---- Limits -----------------------------------------------------------
+    // ---- Bandwidth ---------------------------------------------------------
 
-    private fun buildLimits(): LinearLayout {
+    private fun buildBandwidth(): LinearLayout {
         val page = sectionPage()
-        page.addView(buildNoticesCard(2))
-        // Global form: grouped expandable sections with the current
-        // value in each header, existing values prefilled, ONE Apply
-        // at the end applying every changed section. Empty fields
-        // stay unchanged; Clear/Cancel are separate and really clear.
+        page.addView(buildNoticesCard(1))
         page.addView(card().apply {
             noticeTargets["limits"] = this
-            addView(sectionHeader(R.drawable.ic_speed, "Global limits"))
+            addView(sectionHeader(R.drawable.ic_speed, "Bandwidth"))
 
             val (downSec, downBody) = expandable(R.drawable.ic_download,
                 "Global download limit")
@@ -1240,12 +1259,11 @@ class MainActivity : Activity() {
             val downInput = rateInput("down e.g. 2M")
             globalDownInput = downInput
             downBody.addView(row(downInput))
-            downBody.addView(row(
-                button("Clear download limit", rootOnly = true) {
-                    runEngine("clear-global", limitsOutput) {
-                        Engine.run(shell, "qos_engine.sh", "clear-global")
-                    }
-                }))
+            downBody.addView(row(button("Clear download limit", rootOnly = true) {
+                runEngine("clear-global", limitsOutput) {
+                    Engine.run(shell, "qos_engine.sh", "clear-global")
+                }
+            }))
             addView(downSec)
 
             val (upSec, upBody) = expandable(R.drawable.ic_upload,
@@ -1254,12 +1272,11 @@ class MainActivity : Activity() {
             val upInput = rateInput("up e.g. 512k")
             globalUpInput = upInput
             upBody.addView(row(upInput))
-            upBody.addView(row(
-                button("Clear upload limit", rootOnly = true) {
-                    runEngine("clear-global-up", limitsOutput) {
-                        Engine.run(shell, "qos_engine.sh", "clear-global-up")
-                    }
-                }))
+            upBody.addView(row(button("Clear upload limit", rootOnly = true) {
+                runEngine("clear-global-up", limitsOutput) {
+                    Engine.run(shell, "qos_engine.sh", "clear-global-up")
+                }
+            }))
             upBody.addView(text(
                 "Upload policing can be bypassed by hardware tethering offload on some " +
                     "devices; the engine status/doctor report says honestly whether it holds.",
@@ -1277,126 +1294,14 @@ class MainActivity : Activity() {
             globalTimerRateInput = timedRate
             globalTimerDurInput = timedDur
             timedBody.addView(row(timedRate, timedDur))
-            timedBody.addView(row(
-                button("Cancel global timer", R.drawable.ic_stop, rootOnly = true) {
-                    runEngine("cancel global timer", limitsOutput) {
-                        Engine.run(shell, "timers.sh", "cancel global")
-                    }
-                }))
+            timedBody.addView(row(button("Cancel global timer", R.drawable.ic_stop,
+                rootOnly = true) {
+                runEngine("cancel global timer", limitsOutput) {
+                    Engine.run(shell, "timers.sh", "cancel global")
+                }
+            }))
             addView(timedSec)
 
-            // Global quota: no engine equivalent exists, so every
-            // period here is app-enforced (AppQuota), stated plainly.
-            val (gQuotaSec, gQuotaBody) = expandable(R.drawable.ic_speed,
-                "Global quota")
-            globalQuotaSec = gQuotaSec
-            val gConf = AppQuota.get(this@MainActivity, "global")
-            globalQuotaPeriod = when {
-                gConf == null -> "daily"
-                gConf.periodDays == 1 -> "daily"
-                gConf.periodDays == 7 -> "weekly"
-                gConf.periodDays == 30 -> "monthly"
-                gConf.periodDays == 60 -> "twomonths"
-                else -> "custom"
-            }
-            val gValues = listOf("daily", "weekly", "monthly",
-                "twomonths", "custom")
-            val gDown = rateInput("down MB (0 = unlimited)").apply {
-                setText(gConf?.let { exactMbText(it.downBytes) } ?: "")
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { topMargin = dp(10); marginEnd = dp(8) }
-            }
-            val gUp = rateInput("up MB (0 = unlimited)").apply {
-                setText(gConf?.let { exactMbText(it.upBytes) } ?: "")
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { topMargin = dp(10); marginEnd = dp(8) }
-            }
-            val gDays = rateInput("custom days e.g. 45").apply {
-                setText(gConf?.takeIf {
-                    it.periodDays !in listOf(1, 7, 30, 60) }
-                    ?.periodDays?.toString() ?: "")
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { topMargin = dp(10); marginEnd = dp(8) }
-            }
-            val gThr = rateInput("throttle e.g. 256k").apply {
-                setText(gConf?.let { it.throttleKbps.toString() + "k" }
-                    ?: "256k")
-                layoutParams = LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                ).apply { topMargin = dp(10); marginEnd = dp(8) }
-            }
-            globalQuotaDownInput = gDown; globalQuotaUpInput = gUp
-            globalQuotaThrInput = gThr; globalQuotaDaysInput = gDays
-            prefillBaseline["global:qdown"] = gDown.text.toString()
-            prefillBaseline["global:qup"] = gUp.text.toString()
-            prefillBaseline["global:qthr"] = gThr.text.toString()
-            prefillBaseline["global:qdays"] = gDays.text.toString()
-            prefillBaseline["global:qperiod"] = globalQuotaPeriod
-            fun syncGDays() {
-                gDays.visibility = if (globalQuotaPeriod == "custom")
-                    View.VISIBLE else View.GONE
-            }
-            val gSpinner = periodSpinner(
-                listOf("Day", "Week", "Month (30 days)",
-                    "Two months (60 days)", "Custom"),
-                gValues.indexOf(globalQuotaPeriod)) { idx ->
-                if (!globalQuotaSyncing) {
-                    globalQuotaPeriod = gValues[idx]
-                    syncGDays()
-                }
-            }
-            globalQuotaSpinner = gSpinner
-            syncGDays()
-            gQuotaBody.addView(row(gDown, gSpinner))
-            gQuotaBody.addView(row(gUp, gDays))
-            gQuotaBody.addView(row(gThr))
-            gQuotaBody.addView(row(
-                button("Clear global quota", rootOnly = true) {
-                    setBusy(true)
-                    io.execute {
-                        val r = AppQuota.clear(this@MainActivity, shell,
-                            "global", null)
-                        setBusy(false)
-                        runOnUiThread {
-                            showOutput(limitsOutput,
-                                "global quota clear", r)
-                            // M11: cleared values must leave the
-                            // fields at once, or the next Apply-all
-                            // would silently recreate the quota.
-                            if (r.exitCode == 0) {
-                                globalQuotaDownInput?.setText("")
-                                globalQuotaUpInput?.setText("")
-                                globalQuotaDaysInput?.setText("")
-                                globalQuotaThrInput?.setText("256k")
-                                globalQuotaPeriod = "daily"
-                                globalQuotaSyncing = true
-                                globalQuotaSpinner?.setSelection(0)
-                                globalQuotaSyncing = false
-                                prefillBaseline["global:qdown"] = ""
-                                prefillBaseline["global:qup"] = ""
-                                prefillBaseline["global:qdays"] = ""
-                                prefillBaseline["global:qthr"] = "256k"
-                                prefillBaseline["global:qperiod"] =
-                                    "daily"
-                                gDays.visibility = View.GONE
-                            }
-                        }
-                        refreshStatus()
-                    }
-                }))
-            gQuotaBody.addView(text(
-                "Global quota is enforced by the app itself (needs the supervisor and the app background service running). Its window is anchored, not calendar: it starts the day you set it (UTC), includes earlier usage that day, and rolls every period; the header shows the reset date. Download throttles when exceeded; upload is counted only. If a timer or block is running, firing is deferred until it ends and the Apply summary says so.",
-                12f, R.color.on_surface_muted).apply {
-                setPadding(0, dp(8), 0, 0)
-            })
-            addView(gQuotaSec)
-
-            addView(text(
-                "Empty fields stay unchanged, with explicit exceptions: a quota needs both amounts (fill both, or clear both), its throttle and custom days cannot be empty, and a timer needs both rate and duration. Those cases fail that section by name instead of silently guessing. Remove and Clear buttons are separate and really clear.",
-                12f, R.color.on_surface_muted).apply { setPadding(0, dp(12), 0, 0) })
             val summaryView = plainView(globalApplySummary ?: "").apply {
                 visibility = if (globalApplySummary != null)
                     View.VISIBLE else View.GONE
@@ -1475,72 +1380,6 @@ class MainActivity : Activity() {
                         run = { Engine.run(shell, "timers.sh",
                             "global $timerRate $timerDur") })
                 }
-                val gConfNow = AppQuota.get(this@MainActivity, "global")
-                    ?.takeIf { !it.clearPending }
-                val gDownText = globalQuotaDownInput?.text?.toString()
-                    ?.trim().orEmpty()
-                val gUpText = globalQuotaUpInput?.text?.toString()
-                    ?.trim().orEmpty()
-                val gThrText = globalQuotaThrInput?.text?.toString()
-                    ?.trim().orEmpty()
-                val gDaysVal = globalQuotaDaysInput?.text?.toString()
-                    ?.trim()?.toIntOrNull()
-                val gPeriodDays = when (globalQuotaPeriod) {
-                    "daily" -> 1; "weekly" -> 7; "monthly" -> 30
-                    "twomonths" -> 60; else -> gDaysVal
-                }
-                val gDownBytes = mbToBytes(gDownText)
-                val gUpBytes = mbToBytes(gUpText)
-                val gThrKbps = rateKbps(gThrText)
-                val gNote = if (curDown != null && gThrKbps != null &&
-                    gThrKbps > curDown && gDownBytes != null &&
-                    gDownBytes > 0)
-                    "Warning: this throttle is higher than the current global download limit, so firing would raise (widen) the limit, not lower it."
-                else ""
-                plans += when {
-                    gDownText.isEmpty() && gUpText.isEmpty() -> ApplyPlan(
-                        "Global quota", skipStatus = "empty")
-                    gDownText.isEmpty() || gUpText.isEmpty() -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Quota needs both amounts: fill both down and up (0 = unlimited), or clear both to leave it unchanged")
-                    gDownBytes == null || gUpBytes == null -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Quota must be MB numbers (0 = unlimited)")
-                    globalQuotaPeriod == "custom" &&
-                        gDaysVal == null -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Custom days cannot be empty: enter 1 to 60 days")
-                    globalQuotaPeriod == "custom" &&
-                        gDaysVal !in 1..60 -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Custom period must be 1 to 60 days")
-                    gThrText.isEmpty() && gDownBytes > 0 -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Throttle cannot be empty when a download quota is set: enter a rate like 256k")
-                    gDownBytes > 0 && gThrKbps == null -> ApplyPlan(
-                        "Global quota", skipStatus = "failed",
-                        reason = "Rate must look like 512, 512k or 1.5M")
-                    gConfNow != null &&
-                        gConfNow.periodDays == gPeriodDays &&
-                        gDownBytes == gConfNow.downBytes &&
-                        gUpBytes == gConfNow.upBytes &&
-                        (gThrKbps ?: 0) == gConfNow.throttleKbps ->
-                        ApplyPlan("Global quota", note = gNote)
-                    else -> ApplyPlan("Global quota",
-                        run = { AppQuota.set(this@MainActivity, shell,
-                            "global", gPeriodDays!!, gDownBytes,
-                            gUpBytes, gThrKbps ?: 0, null) },
-                        note = gNote,
-                        verify = {
-                            val now = AppQuota.get(
-                                this@MainActivity, "global")
-                            if (now != null && !now.clearPending &&
-                                now.periodDays == gPeriodDays &&
-                                now.downBytes == gDownBytes &&
-                                now.upBytes == gUpBytes) null
-                            else "saved app quota does not match the form yet"
-                        })
-                }
                 applyAllUi("apply all global", limitsOutput,
                     summaryView, null, plans)
             }.apply {
@@ -1551,47 +1390,243 @@ class MainActivity : Activity() {
             })
             addView(summaryView)
             addView(rootHint())
-        })
-
-        page.addView(card().apply {
-            addView(sectionHeader(R.drawable.ic_speed, "Timers, quotas, capabilities"))
-            addView(text(
-                "Per-device quotas are set in each device card on the Devices tab.",
-                12f, R.color.on_surface_muted).apply { setPadding(0, dp(8), 0, 0) })
-            val (timers, timersBody) = expandable(R.drawable.ic_refresh, "Active timers") {
-                loadInto(timersText, "timers list") { Engine.run(shell, "timers.sh", "list") }
-            }
-            timersText = codeText("Expand to read active timers from the engine.")
-            timersBody.addView(outputBlock(timersText))
-            timersBody.addView(button("Refresh timers", R.drawable.ic_refresh, rootOnly = true) {
-                loadInto(timersText, "timers list") { Engine.run(shell, "timers.sh", "list") }
-            })
-            addView(timers)
-
-            val (quotas, quotasBody) = expandable(R.drawable.ic_info, "Quotas") {
-                loadInto(quotasText, "quotas list") { Engine.run(shell, "quotas.sh", "list") }
-            }
-            noticeTargets["quotas"] = quotas
-            quotasText = codeText("Expand to read quotas from the engine.")
-            quotasBody.addView(outputBlock(quotasText))
-            quotasBody.addView(button("Refresh quotas", R.drawable.ic_refresh, rootOnly = true) {
-                loadInto(quotasText, "quotas list") { Engine.run(shell, "quotas.sh", "list") }
-            })
-            addView(quotas)
-
-            val (caps, capsBody) = expandable(R.drawable.ic_check, "Device capabilities") {
-                loadInto(capabilitiesText, "capabilities") {
-                    Engine.run(shell, "qos_engine.sh", "capabilities")
-                }
-            }
-            capabilitiesText = codeText("Expand to probe what this device supports.")
-            capsBody.addView(outputBlock(capabilitiesText))
-            addView(caps)
-
             limitsOutput = codeText("Engine output will appear here.")
             addView(outputBlock(limitsOutput))
         })
+
+        page.addView(card().apply {
+            val (timers, timersBody) = expandable(R.drawable.ic_refresh, "Active timers") {
+                loadInto(timersText, "timers list") {
+                    Engine.run(shell, "timers.sh", "list")
+                }
+            }
+            timersText = codeText("Expand to read active timers from the engine.")
+            timersBody.addView(outputBlock(timersText))
+            timersBody.addView(button("Refresh timers", R.drawable.ic_refresh,
+                rootOnly = true) {
+                loadInto(timersText, "timers list") {
+                    Engine.run(shell, "timers.sh", "list")
+                }
+            })
+            addView(timers)
+        })
         return page
+    }
+
+    // ---- Quotas ------------------------------------------------------------
+
+    private fun buildQuotas(): LinearLayout {
+        val page = sectionPage()
+        page.addView(buildNoticesCard(5))
+        page.addView(card().apply {
+            addView(sectionHeader(R.drawable.ic_speed, "Quotas"))
+            // App-enforced global quota; its form and Apply action live
+            // on this page, independently from bandwidth limits.
+            val (gQuotaSec, gQuotaBody) = expandable(R.drawable.ic_speed,
+                "Global quota")
+            globalQuotaSec = gQuotaSec
+            noticeTargets["quotas"] = gQuotaSec
+            val gConf = AppQuota.get(this@MainActivity, "global")
+            globalQuotaPeriod = when {
+                gConf == null -> "daily"
+                gConf.periodDays == 1 -> "daily"
+                gConf.periodDays == 7 -> "weekly"
+                gConf.periodDays == 30 -> "monthly"
+                gConf.periodDays == 60 -> "twomonths"
+                else -> "custom"
+            }
+            val gValues = listOf("daily", "weekly", "monthly",
+                "twomonths", "custom")
+            val gDown = rateInput("down MB (0 = unlimited)").apply {
+                setText(gConf?.let { exactMbText(it.downBytes) } ?: "")
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { topMargin = dp(10); marginEnd = dp(8) }
+            }
+            val gUp = rateInput("up MB (0 = unlimited)").apply {
+                setText(gConf?.let { exactMbText(it.upBytes) } ?: "")
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { topMargin = dp(10); marginEnd = dp(8) }
+            }
+            val gDays = rateInput("custom days e.g. 45").apply {
+                setText(gConf?.takeIf {
+                    it.periodDays !in listOf(1, 7, 30, 60) }
+                    ?.periodDays?.toString() ?: "")
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { topMargin = dp(10); marginEnd = dp(8) }
+            }
+            val gThr = rateInput("throttle e.g. 256k").apply {
+                setText(gConf?.let { it.throttleKbps.toString() + "k" }
+                    ?: "256k")
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { topMargin = dp(10); marginEnd = dp(8) }
+            }
+            globalQuotaDownInput = gDown; globalQuotaUpInput = gUp
+            globalQuotaThrInput = gThr; globalQuotaDaysInput = gDays
+            prefillBaseline["global:qdown"] = gDown.text.toString()
+            prefillBaseline["global:qup"] = gUp.text.toString()
+            prefillBaseline["global:qthr"] = gThr.text.toString()
+            prefillBaseline["global:qdays"] = gDays.text.toString()
+            prefillBaseline["global:qperiod"] = globalQuotaPeriod
+            fun syncGDays() {
+                gDays.visibility = if (globalQuotaPeriod == "custom")
+                    View.VISIBLE else View.GONE
+            }
+            val gSpinner = periodSpinner(
+                listOf("Day", "Week", "Month (30 days)",
+                    "Two months (60 days)", "Custom"),
+                gValues.indexOf(globalQuotaPeriod)) { idx ->
+                if (!globalQuotaSyncing) {
+                    globalQuotaPeriod = gValues[idx]
+                    syncGDays()
+                }
+            }
+            globalQuotaSpinner = gSpinner
+            syncGDays()
+            val summaryView = plainView(applySummaries["global-quota"] ?: "").apply {
+                visibility = if (applySummaries.containsKey("global-quota"))
+                    View.VISIBLE else View.GONE
+            }
+            gQuotaBody.addView(row(gDown, gSpinner))
+            gQuotaBody.addView(row(gUp, gDays))
+            gQuotaBody.addView(row(gThr))
+            gQuotaBody.addView(row(button("Clear global quota", rootOnly = true) {
+                setBusy(true)
+                io.execute {
+                    val r = AppQuota.clear(this@MainActivity, shell,
+                        "global", null)
+                    setBusy(false)
+                    runOnUiThread {
+                        showOutput(quotaOutput, "global quota clear", r)
+                        if (r.exitCode == 0) {
+                            globalQuotaDownInput?.setText("")
+                            globalQuotaUpInput?.setText("")
+                            globalQuotaDaysInput?.setText("")
+                            globalQuotaThrInput?.setText("256k")
+                            globalQuotaPeriod = "daily"
+                            globalQuotaSyncing = true
+                            globalQuotaSpinner?.setSelection(0)
+                            globalQuotaSyncing = false
+                            prefillBaseline["global:qdown"] = ""
+                            prefillBaseline["global:qup"] = ""
+                            prefillBaseline["global:qdays"] = ""
+                            prefillBaseline["global:qthr"] = "256k"
+                            prefillBaseline["global:qperiod"] = "daily"
+                            gDays.visibility = View.GONE
+                            applySummaries.remove("global-quota")
+                            summaryView.text = ""
+                            summaryView.visibility = View.GONE
+                        }
+                    }
+                    refreshStatus()
+                }
+            }))
+            gQuotaBody.addView(text(
+                "Global quota is enforced by the app itself (needs the supervisor and the app background service running). Its window is anchored, not calendar: it starts the day you set it (UTC), includes earlier usage that day, and rolls every period; the header shows the reset date. Download throttles when exceeded; upload is counted only. If a timer or block is running, firing is deferred until it ends and the Apply summary says so.",
+                12f, R.color.on_surface_muted).apply {
+                setPadding(0, dp(8), 0, 0)
+            })
+            addView(gQuotaSec)
+            addView(text(
+                "Empty fields stay unchanged, with explicit exceptions: a quota needs both amounts (fill both, or clear both), its throttle and custom days cannot be empty, and a timer needs both rate and duration. Those cases fail that section by name instead of silently guessing. Remove and Clear buttons are separate and really clear.",
+                12f, R.color.on_surface_muted).apply { setPadding(0, dp(12), 0, 0) })
+            addView(button("Apply", R.drawable.ic_check, primary = true,
+                rootOnly = true) {
+                applyAllUi("Apply", quotaOutput, summaryView, "global-quota",
+                    listOf(globalQuotaApplyPlan()))
+            })
+            addView(summaryView)
+            addView(rootHint())
+            quotaOutput = codeText("Engine output will appear here.")
+            addView(outputBlock(quotaOutput))
+        })
+
+        page.addView(card().apply {
+            addView(text(
+                "Per-device quotas are set in each device card on the Devices tab.",
+                12f, R.color.on_surface_muted).apply { setPadding(0, dp(8), 0, 0) })
+            val (quotas, quotasBody) = expandable(R.drawable.ic_info, "Quotas") {
+                loadInto(quotasText, "quotas list") {
+                    Engine.run(shell, "quotas.sh", "list")
+                }
+            }
+            quotasText = codeText("Expand to read quotas from the engine.")
+            quotasBody.addView(outputBlock(quotasText))
+            quotasBody.addView(button("Refresh quotas", R.drawable.ic_refresh,
+                rootOnly = true) {
+                loadInto(quotasText, "quotas list") {
+                    Engine.run(shell, "quotas.sh", "list")
+                }
+            })
+            addView(quotas)
+        })
+        return page
+    }
+
+    private fun globalQuotaApplyPlan(): ApplyPlan {
+        val gConfNow = AppQuota.get(this, "global")
+            ?.takeIf { !it.clearPending }
+        val gDownText = globalQuotaDownInput?.text?.toString()?.trim().orEmpty()
+        val gUpText = globalQuotaUpInput?.text?.toString()?.trim().orEmpty()
+        val gThrText = globalQuotaThrInput?.text?.toString()?.trim().orEmpty()
+        val gDaysVal = globalQuotaDaysInput?.text?.toString()
+            ?.trim()?.toIntOrNull()
+        val gPeriodDays = when (globalQuotaPeriod) {
+            "daily" -> 1; "weekly" -> 7; "monthly" -> 30
+            "twomonths" -> 60; else -> gDaysVal
+        }
+        val gDownBytes = mbToBytes(gDownText)
+        val gUpBytes = mbToBytes(gUpText)
+        val gThrKbps = rateKbps(gThrText)
+        val curDown = prefillBaseline["global:down"]
+            ?.removeSuffix("k")?.toLongOrNull()
+        val gNote = if (curDown != null && gThrKbps != null &&
+            gThrKbps > curDown && gDownBytes != null && gDownBytes > 0)
+            "Warning: this throttle is higher than the current global download limit, so firing would raise (widen) the limit, not lower it."
+        else ""
+        return when {
+            gDownText.isEmpty() && gUpText.isEmpty() -> ApplyPlan(
+                "Global quota", skipStatus = "empty")
+            gDownText.isEmpty() || gUpText.isEmpty() -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Quota needs both amounts: fill both down and up (0 = unlimited), or clear both to leave it unchanged")
+            gDownBytes == null || gUpBytes == null -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Quota must be MB numbers (0 = unlimited)")
+            globalQuotaPeriod == "custom" && gDaysVal == null -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Custom days cannot be empty: enter 1 to 60 days")
+            globalQuotaPeriod == "custom" && gDaysVal !in 1..60 -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Custom period must be 1 to 60 days")
+            gThrText.isEmpty() && gDownBytes > 0 -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Throttle cannot be empty when a download quota is set: enter a rate like 256k")
+            gDownBytes > 0 && gThrKbps == null -> ApplyPlan(
+                "Global quota", skipStatus = "failed",
+                reason = "Rate must look like 512, 512k or 1.5M")
+            gConfNow != null && gPeriodDays != null &&
+                gConfNow.periodDays == gPeriodDays &&
+                gDownBytes == gConfNow.downBytes &&
+                gUpBytes == gConfNow.upBytes &&
+                (gThrKbps ?: 0) == gConfNow.throttleKbps ->
+                ApplyPlan("Global quota", note = gNote)
+            else -> ApplyPlan("Global quota",
+                run = { AppQuota.set(this, shell, "global", gPeriodDays!!,
+                    gDownBytes!!, gUpBytes!!, gThrKbps ?: 0, null) },
+                note = gNote,
+                verify = {
+                    val now = AppQuota.get(this, "global")
+                    if (now != null && !now.clearPending &&
+                        now.periodDays == gPeriodDays &&
+                        now.downBytes == gDownBytes &&
+                        now.upBytes == gUpBytes) null
+                    else "saved app quota does not match the form yet"
+                })
+        }
     }
 
     // ---- Portal -----------------------------------------------------------
@@ -2455,16 +2490,57 @@ class MainActivity : Activity() {
         updateQr()
     }
 
-    // ---- Diagnostics ------------------------------------------------------
+    // ---- Traffic -----------------------------------------------------------
 
-    private fun buildDiagnostics(): LinearLayout {
+    private fun buildTraffic(): LinearLayout {
         val page = sectionPage()
         page.addView(buildNoticesCard(4))
+        page.addView(card().apply {
+            addView(sectionHeader(R.drawable.ic_speed, "Traffic"))
+            val (analytics, analyticsBody) = expandable(R.drawable.ic_speed,
+                "Analytics") {
+                loadInto(analyticsText, "analytics status + devices") {
+                    val status = Engine.run(shell, "analytics.sh", "status")
+                    val devices = Engine.run(shell, "analytics.sh", "devices")
+                    ShellResult(status.exitCode,
+                        "-- status --\n${status.output}\n-- devices today --\n${devices.output}")
+                }
+            }
+            analyticsText = codeText("Expand to read usage analytics from the engine.")
+            analyticsBody.addView(outputBlock(analyticsText))
+            analyticsBody.addView(button("Refresh analytics", R.drawable.ic_refresh,
+                rootOnly = true) {
+                loadInto(analyticsText, "analytics status + devices") {
+                    val status = Engine.run(shell, "analytics.sh", "status")
+                    val devices = Engine.run(shell, "analytics.sh", "devices")
+                    ShellResult(status.exitCode,
+                        "-- status --\n${status.output}\n-- devices today --\n${devices.output}")
+                }
+            })
+            historyText = codeText("Engine output will appear here.")
+            analyticsBody.addView(button("Analytics history", R.drawable.ic_info,
+                rootOnly = true) {
+                runEngine("analytics history daily", historyText) {
+                    Engine.run(shell, "analytics.sh", "history daily")
+                }
+            })
+            analyticsBody.addView(outputBlock(historyText))
+            addView(analytics)
+        })
+        return page
+    }
+
+    // ---- Admin / Diagnostics ---------------------------------------------
+
+    private fun buildAdmin(): LinearLayout {
+        val page = sectionPage()
+        page.addView(buildNoticesCard(6))
         page.addView(card().apply {
             noticeTargets["doctor"] = this
             addView(sectionHeader(R.drawable.ic_doctor, "Diagnostics"))
             addView(row(
-                button("Run doctor", R.drawable.ic_doctor, primary = true, rootOnly = true) {
+                button("Run doctor", R.drawable.ic_doctor, primary = true,
+                    rootOnly = true) {
                     runEngine("doctor", diagOutput) {
                         Engine.run(shell, "doctor.sh", "", timeoutSec = 120)
                     }
@@ -2475,19 +2551,15 @@ class MainActivity : Activity() {
                     }
                 }
             ))
-            addView(button("Shizuku monitor read", R.drawable.ic_bolt) { shizukuRead(diagOutput) })
-            addView(row(
-                button("Export diag bundle", R.drawable.ic_logs, rootOnly = true) {
-                    runEngine("diag export", diagOutput) {
-                        Engine.run(shell, "diag_export.sh", "", timeoutSec = 120)
-                    }
-                },
-                button("Analytics history", R.drawable.ic_speed, rootOnly = true) {
-                    runEngine("analytics history daily", diagOutput) {
-                        Engine.run(shell, "analytics.sh", "history daily")
-                    }
+            addView(button("Shizuku monitor read", R.drawable.ic_bolt) {
+                shizukuRead(diagOutput)
+            })
+            addView(button("Export diag bundle", R.drawable.ic_logs,
+                rootOnly = true) {
+                runEngine("diag export", diagOutput) {
+                    Engine.run(shell, "diag_export.sh", "", timeoutSec = 120)
                 }
-            ))
+            })
             val (db, dbBody) = expandable(R.drawable.ic_settings, "Engine database")
             dbBody.addView(text(
                 "Backup or repair the engine state database. " +
@@ -2512,41 +2584,30 @@ class MainActivity : Activity() {
         })
 
         page.addView(card().apply {
-            addView(sectionHeader(R.drawable.ic_logs, "Usage and logs"))
-            val (analytics, analyticsBody) = expandable(R.drawable.ic_speed, "Analytics") {
-                loadInto(analyticsText, "analytics status + devices") {
-                    val status = Engine.run(shell, "analytics.sh", "status")
-                    val devices = Engine.run(shell, "analytics.sh", "devices")
-                    ShellResult(status.exitCode,
-                        "-- status --\n${status.output}\n-- devices today --\n${devices.output}")
+            addView(sectionHeader(R.drawable.ic_check, "Device capabilities"))
+            val (caps, capsBody) = expandable(R.drawable.ic_check,
+                "Device capabilities") {
+                loadInto(capabilitiesText, "capabilities") {
+                    Engine.run(shell, "qos_engine.sh", "capabilities")
                 }
             }
-            analyticsText = codeText("Expand to read usage analytics from the engine.")
-            analyticsBody.addView(outputBlock(analyticsText))
-            analyticsBody.addView(button("Refresh analytics", R.drawable.ic_refresh, rootOnly = true) {
-                loadInto(analyticsText, "analytics status + devices") {
-                    val status = Engine.run(shell, "analytics.sh", "status")
-                    val devices = Engine.run(shell, "analytics.sh", "devices")
-                    ShellResult(status.exitCode,
-                        "-- status --\n${status.output}\n-- devices today --\n${devices.output}")
-                }
-            })
-            addView(analytics)
+            capabilitiesText = codeText("Expand to probe what this device supports.")
+            capsBody.addView(outputBlock(capabilitiesText))
+            addView(caps)
+        })
 
-            val (logs, logsBody) = expandable(R.drawable.ic_logs, "Engine log (last 100 lines)") {
-                loadLogs()
-            }
+        page.addView(card().apply {
+            addView(sectionHeader(R.drawable.ic_logs, "Usage and logs"))
+            val (logs, logsBody) = expandable(R.drawable.ic_logs,
+                "Engine log (last 100 lines)") { loadLogs() }
             logsText = codeText("Expand to read the engine log.")
             logsBody.addView(outputBlock(logsText))
-            logsBody.addView(button("Refresh log", R.drawable.ic_refresh, rootOnly = true) {
-                loadLogs()
-            })
+            logsBody.addView(button("Refresh log", R.drawable.ic_refresh,
+                rootOnly = true) { loadLogs() })
             addView(logs)
         })
         return page
     }
-
-    // ---- About ------------------------------------------------------------
 
     /** Clickable link row (icon + underlined label, 48dp target)
      *  opening the link in its app or the browser. */
@@ -2579,12 +2640,9 @@ class MainActivity : Activity() {
             }
         }
 
-    private fun buildAbout(): LinearLayout {
+    private fun buildAppearance(): LinearLayout {
         val page = sectionPage()
-        // Warnings center first, then settings, then FAQ / honest
-        // limits / how it works, and app info + channels last.
-        page.addView(buildNoticesCard(5))
-
+        page.addView(buildNoticesCard(8))
         page.addView(card().apply {
             addView(sectionHeader(R.drawable.ic_settings, "Appearance"))
             addView(text(
@@ -2621,7 +2679,8 @@ class MainActivity : Activity() {
         })
 
         page.addView(card().apply {
-            val (liveDetails, liveBody) = expandable(R.drawable.ic_refresh, "Live updates")
+            val (liveDetails, liveBody) = expandable(R.drawable.ic_refresh,
+                "Live updates")
             noticeTargets["live"] = liveDetails
             liveBody.addView(text(
                 "While the app is open, all information updates by itself " +
@@ -2647,27 +2706,27 @@ class MainActivity : Activity() {
             ))
             addView(liveDetails)
         })
+        return page
+    }
 
+    private fun buildSettings(): LinearLayout {
+        val page = sectionPage()
+        page.addView(buildNoticesCard(7))
         page.addView(buildAutoReactCard())
-
         page.addView(buildBackupCard())
-
         page.addView(buildAboutPermissions())
-
         page.addView(buildPrivacyCard())
-
         page.addView(buildUploadMethodsCard())
 
         page.addView(card().apply {
-            val (engsetDetails, engsetBody) = expandable(R.drawable.ic_settings, "Engine settings")
+            val (engsetDetails, engsetBody) = expandable(R.drawable.ic_settings,
+                "Engine settings")
             settingsText = codeText("Expand or refresh to read current settings.")
-            val (current, currentBody) = expandable(R.drawable.ic_info, "Current settings") {
-                loadSettings()
-            }
+            val (current, currentBody) = expandable(R.drawable.ic_info,
+                "Current settings") { loadSettings() }
             currentBody.addView(outputBlock(settingsText))
-            currentBody.addView(button("Refresh settings", R.drawable.ic_refresh, rootOnly = true) {
-                loadSettings()
-            })
+            currentBody.addView(button("Refresh settings", R.drawable.ic_refresh,
+                rootOnly = true) { loadSettings() })
             engsetBody.addView(current)
             val intervalInput = rateInput("interval sec e.g. 30")
             intervalInputRef = intervalInput
@@ -2676,13 +2735,17 @@ class MainActivity : Activity() {
                     val v = intervalInput.text.toString().trim()
                     if (v.matches(Regex("[0-9]+"))) {
                         runEngine("set interval $v", settingsText) {
-                            Engine.run(shell, "database.sh", "set settings interval $v")
+                            Engine.run(shell, "database.sh",
+                                "set settings interval $v")
                         }
                     } else toast("Interval must be a number of seconds")
                 }))
-            engsetBody.addView(settingToggleRow("Manage tethering offload", "manage_offload"))
-            engsetBody.addView(settingToggleRow("Strict dual-stack (IPv6)", "strict_dual_stack"))
-            engsetBody.addView(settingToggleRow("Allow replacing foreign qdisc", "allow_replace_foreign"))
+            engsetBody.addView(settingToggleRow("Manage tethering offload",
+                "manage_offload"))
+            engsetBody.addView(settingToggleRow("Strict dual-stack (IPv6)",
+                "strict_dual_stack"))
+            engsetBody.addView(settingToggleRow("Allow replacing foreign qdisc",
+                "allow_replace_foreign"))
             engsetBody.addView(rootHint())
             addView(engsetDetails)
         })
@@ -2690,15 +2753,14 @@ class MainActivity : Activity() {
         page.addView(buildFaqCard())
 
         page.addView(card().apply {
-            val (how, howBody) = expandable(R.drawable.ic_settings, "How the app is put together")
+            val (how, howBody) = expandable(R.drawable.ic_settings,
+                "How the app is put together")
             howBody.addView(text(
                 "The shell engine ships inside the APK and is installed by root to " +
                     "/data/adb/scgkeg-app/engine with its own state directory. The app " +
                     "is a frontend over the existing engine scripts; shaping logic is " +
-                    "unchanged from the module. Sections: Dashboard (privileges and " +
-                    "status), Devices (per-device MAC-bound limits), Limits (global " +
-                    "rates, timers, quotas, capabilities), Portal (preview, trial " +
-                    "method, registered devices), Diagnostics (doctor, analytics, logs).",
+                    "unchanged from the module. The app presents nine independent " +
+                    "pages matching the module's information architecture.",
                 13f, R.color.on_surface_muted).apply { setPadding(0, dp(4), 0, dp(6)) })
             addView(how)
 
@@ -2727,7 +2789,7 @@ class MainActivity : Activity() {
             addView(limits)
         })
 
-        // App info and channels last.
+        // App info and channels stay on Settings; Appearance is a separate page.
         page.addView(card().apply {
             addView(sectionHeader(R.drawable.ic_info, "About"))
             addView(text("SCGKEG app v${appVersionName()} — standalone app fork of the SCGKEG " +
@@ -2746,7 +2808,8 @@ class MainActivity : Activity() {
                 "QR codes are generated offline by the Nayuki QR Code generator " +
                     "(MIT license, included in the app).",
                 12f, R.color.on_surface_muted).apply { setPadding(0, dp(10), 0, 0) })
-            val (ver, verBody) = expandable(R.drawable.ic_info, "Engine and app version") {
+            val (ver, verBody) = expandable(R.drawable.ic_info,
+                "Engine and app version") {
                 loadInto(versionText, "module.prop") {
                     shell.exec("cat ${Engine.ENGINE_DIR}/module.prop", timeoutSec = 15)
                 }
@@ -4074,7 +4137,7 @@ class MainActivity : Activity() {
             if (bgError != null) add("bg-service",
                 "⚠️ خدمة الخلفية فشلت تبدأ: $bgError — الإشعار وفحوصات السلامة الخلفية ممكن ما يشتغلوش. افتح التطبيق وحاول تاني.",
                 "⚠️ Background service failed to start: $bgError — the notification and background health checks may not run. Open the app and try again.",
-                5, "background")
+                7, "background")
             if (!privilegeChecked) {
                 add("root-checking",
                     "⏳ جاري التحقق من الروت والمحرك دلوقتي، مش من حالة محفوظة.",
@@ -4128,11 +4191,11 @@ class MainActivity : Activity() {
                     qos.contains("Mode: none") -> add("no-limits",
                         "ℹ️ مفيش حد سرعة عام شغال دلوقتي على الهوت سبوت.",
                         "ℹ️ No global speed limit is active on the hotspot right now.",
-                        2, "limits")
+                        1, "limits")
                     qos.contains("Mode: devices-only") -> add("no-limits",
                         "ℹ️ مفيش حد سرعة عام شغال دلوقتي على الهوت سبوت، الحدود شغالة على أجهزة بعينها بس.",
                         "ℹ️ No global speed limit is active on the hotspot right now; limits apply to specific devices only.",
-                        2, "limits")
+                        1, "limits")
                     qos.contains("not applied") -> add("not-applied",
                         "⚠️ فيه حد محفوظ بس مش مطبّق فعليًا دلوقتي. المشرف المفروض يصلحه في دورته الجاية؛ لو فضل كده شغّل الدكتور.",
                         "⚠️ A limit is saved but not actually applied right now. The supervisor should repair it next cycle; if it stays, run the doctor.",
@@ -4142,7 +4205,7 @@ class MainActivity : Activity() {
                     add("live-differs",
                         "⚠️ الحالة الفعلية مختلفة عن المحفوظة، والدورة الجاية هتصلحها.",
                         "⚠️ Live state differs from the saved policy; the next cycle repairs it.",
-                        2, "limits")
+                        1, "limits")
                 if (qos.contains("NOT enforced"))
                     add("upload-bypass",
                         "❌ حد الرفع مركّب بس مش ماسك فعليًا، الحركة بتعدّي بره التحكم (تسريع هاردوير غالبًا).",
@@ -4158,7 +4221,7 @@ class MainActivity : Activity() {
                 if (warnCount > 0) add("qos-warnings",
                     "⚠️ فيه $warnCount تحذير في حالة الحدود (التفاصيل تحت).",
                     "⚠️ There are $warnCount warning(s) in the limit state (details below).",
-                    2, "limits")
+                    1, "limits")
             }
             val portal = lastPortalRaw
             if (portal.isNotEmpty()) {
@@ -4226,46 +4289,46 @@ class MainActivity : Activity() {
                 add("upload-restore",
                     "❌ استرجاع تجربة الرفع ناقص. ما تبدأش تجربة تانية؛ دوس إيقاف التجربة أو أعد تشغيل الهوت سبوت واقرأ الحالة.",
                     "❌ Upload trial restore is incomplete. Do not start another trial; stop the trial or restart the hotspot, then read the status.",
-                    5, "upload-methods")
+                    7, "upload-methods")
             else if (uploadTrial.contains("watchdog=dead"))
                 add("upload-watchdog",
                     "⚠️ واتشدوج تجربة الرفع ميت؛ الاسترجاع التلقائي مش مضمون. أوقف التجربة يدويًا واقرأ restore=complete.",
                     "⚠️ Upload trial watchdog is dead; automatic revert is not guaranteed. Stop the trial manually and read restore=complete.",
-                    5, "upload-methods")
+                    7, "upload-methods")
             if (lastDeviceCount == 0) add("devices",
                 "ℹ️ مفيش أجهزة متصلة أو مسجلة دلوقتي. شغّل الهوت سبوت ووصّل جهاز وبعدين حدّث.",
                 "ℹ️ No devices connected or recorded right now. Turn the hotspot on, connect a device, then refresh.",
-                1, "devices")
+                2, "devices")
             else if (lastDeviceCount > 0) {
                 if (lastLimitedDeviceCount > 0) add("devices",
                     "📱 الأجهزة المسجلة: $lastDeviceCount، منهم $lastLimitedDeviceCount عليه حد سرعة خاص. دوس على أي جهاز لتفاصيله وكنترولاته.",
                     "📱 Devices recorded: $lastDeviceCount, $lastLimitedDeviceCount with a personal speed limit. Tap a device for its details and controls.",
-                    1, "devices")
+                    2, "devices")
                 else add("devices",
                     "📱 الأجهزة المسجلة: $lastDeviceCount. مفيش حدود خاصة على أي جهاز. دوس على أي جهاز لتفاصيله وكنترولاته.",
                     "📱 Devices recorded: $lastDeviceCount. No personal limits on any device. Tap a device for its details and controls.",
-                    1, "devices")
+                    2, "devices")
             }
             if (quotaWarning) add("quota",
                 "⚠️ قربت تخلّص الكوتا (عدّيت 90%).",
                 "⚠️ Almost out of quota (over 90% used).",
-                2, "quotas")
+                5, "quotas")
             if (doctorFails > 0) add("doctor",
                 "❌ الفحص لقى $doctorFails مشكلة حقيقية (سطور التفاصيل مش ظاهرة في الناتج ده). افتح التفاصيل التقنية أو شغّل الفحص تاني.",
                 "❌ The check found $doctorFails real problem(s) (detail lines are not in this output). Open the technical details or run the check again.",
-                4, "doctor")
+                6, "doctor")
             else if (doctorWarns > 0) add("doctor",
                 "⚠️ مفيش مشاكل قاطعة، بس فيه $doctorWarns تنبيه (سطور التفاصيل مش ظاهرة في الناتج ده).",
                 "⚠️ No hard failures, but $doctorWarns warning(s) (detail lines are not in this output).",
-                4, "doctor")
+                6, "doctor")
             else if (doctorFails == 0 && doctorWarns == 0) add("doctor-ok",
                 "✅ الفحص نضيف: كل الفحوصات عدّت من غير مشاكل ولا تنبيهات.",
                 "✅ Clean check: everything passed with no problems or warnings.",
-                4, "doctor")
+                6, "doctor")
             if (!liveEnabled) add("live-off",
                 "⏸ التحديث اللايف مقفول — فعّله من حول أو دوس تحديث الحالة.",
-                "⏸ Live updates off — enable in About or tap Refresh status.",
-                5, "live")
+                "⏸ Live updates off — enable on the Appearance page or tap Refresh status.",
+                8, "live")
 
             val signature = notices.joinToString("|") { it.id + "=" + it.text }
             if (signature == noticesSignature) return@runOnUiThread
@@ -5150,10 +5213,12 @@ class MainActivity : Activity() {
         // every 5th cycle so switching tabs never shows stale summaries.
         val secondary = mutableSetOf<String>()
         when (currentSection) {
-            2 -> secondary += listOf("timers", "quotas", "capabilities")
+            1 -> secondary += "timers"
             3 -> secondary += "portalmode"
-            4 -> secondary += listOf("analytics", "log")
-            5 -> secondary += listOf("settings", "upload")
+            4 -> secondary += "analytics"
+            5 -> secondary += "quotas"
+            6 -> secondary += listOf("capabilities", "log")
+            7 -> secondary += listOf("settings", "upload")
         }
         if (cycle % 5 == 0) secondary += listOf(
             "timers", "quotas", "capabilities", "analytics", "log",

@@ -1035,6 +1035,9 @@ object LangJa {
         "🧪 The trial is running on one device (\$v) with method \$w, \$x left. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 単一端末試行（\$v）方法\$w、残り\$x。期限は健康、watchdog、スーパーバイザー経由。掃除が失敗すれば明示報告され、きれいとは決して主張しません。",
         "🧪 The trial is running on one device (\$v) with method \$w. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 単一端末試行（\$v）方法\$w。期限は健康、watchdog、スーパーバイザー経由。掃除が失敗すれば明示報告され、きれいとは決して主張しません。",
         "🧪 Trial started on the chosen device for two minutes. Reconnect that device without opening any link manually, wait a minute, then check the trial report. Expiry runs through the health check and watchdog, and failed cleanup is reported explicitly." to "🧪 選んだ端末で試行を2分開始しました。リンクを手で開かず再接続し、1分待って報告を見てください。期限は健康とwatchdog経由、掃除失敗は明示です。",
+        "Bandwidth" to "帯域幅",
+        "Traffic" to "通信量",
+        "The shell engine ships inside the APK and is installed by root to /data/adb/scgkeg-app/engine with its own state directory. The app is a frontend over the existing engine scripts; shaping logic is unchanged from the module. The app presents nine independent pages matching the module's information architecture." to "シェルエンジンはAPKに同梱され、rootにより/data/adb/scgkeg-app/engineへ専用の状態ディレクトリとともにインストールされます。アプリは既存のエンジンスクリプトのフロントエンドで、通信制御ロジックはモジュールから変更されていません。モジュールの情報設計に沿った9つの独立ページを表示します。",
         "Nothing to copy" to "コピーするものがありません",
     )
 }

@@ -1035,6 +1035,9 @@ object LangZh {
         "🧪 The trial is running on one device (\$v) with method \$w, \$x left. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 单设备试验（\$v）方法 \$w，剩 \$x。到期经健康、watchdog 和监督器；清理失败明确报告，永不宣称干净。",
         "🧪 The trial is running on one device (\$v) with method \$w. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 单设备试验（\$v）方法 \$w。到期经健康、watchdog 和监督器；清理失败明确报告，永不宣称干净。",
         "🧪 Trial started on the chosen device for two minutes. Reconnect that device without opening any link manually, wait a minute, then check the trial report. Expiry runs through the health check and watchdog, and failed cleanup is reported explicitly." to "🧪 所选设备试验启动两分钟。不要手动开链接重连，等一分钟看报告。到期经健康和 watchdog，清理失败明确。",
+        "Bandwidth" to "带宽",
+        "Traffic" to "流量",
+        "The shell engine ships inside the APK and is installed by root to /data/adb/scgkeg-app/engine with its own state directory. The app is a frontend over the existing engine scripts; shaping logic is unchanged from the module. The app presents nine independent pages matching the module's information architecture." to "Shell 引擎随 APK 一同提供，由 root 安装到 /data/adb/scgkeg-app/engine，并使用独立的状态目录。应用是现有引擎脚本的前端；流量整形逻辑与模块保持不变。应用提供九个独立页面，与模块的信息架构一致。",
         "Nothing to copy" to "无可复制内容",
     )
 }

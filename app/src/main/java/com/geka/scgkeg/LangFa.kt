@@ -1035,6 +1035,9 @@ object LangFa {
         "🧪 The trial is running on one device (\$v) with method \$w, \$x left. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 آزمایش یک دستگاه (\$v) روش \$w، \$x مانده. انقضا با سلامت، watchdog و ناظر؛ پاک‌سازی شکست بخورد صریح گزارش می‌شود، هرگز پاک ادعا نمی‌شود.",
         "🧪 The trial is running on one device (\$v) with method \$w. Expiry runs through the health check, watchdog and supervisor; if cleanup fails it is reported explicitly, never claimed cleaned." to "🧪 آزمایش یک دستگاه (\$v) روش \$w. انقضا با سلامت، watchdog و ناظر؛ پاک‌سازی شکست بخورد صریح گزارش می‌شود، هرگز پاک ادعا نمی‌شود.",
         "🧪 Trial started on the chosen device for two minutes. Reconnect that device without opening any link manually, wait a minute, then check the trial report. Expiry runs through the health check and watchdog, and failed cleanup is reported explicitly." to "🧪 آزمایش روی دستگاه برگزیده دو دقیقه آغاز شد. بدون بازکردن دستی پیوندها دوباره وصلش کن، یک دقیقه صبر کن و گزارش را ببین. انقضا با سلامت و watchdog، شکست پاک‌سازی صریح است.",
+        "Bandwidth" to "پهنای باند",
+        "Traffic" to "ترافیک",
+        "The shell engine ships inside the APK and is installed by root to /data/adb/scgkeg-app/engine with its own state directory. The app is a frontend over the existing engine scripts; shaping logic is unchanged from the module. The app presents nine independent pages matching the module's information architecture." to "موتور شِل همراه APK است و با دسترسی روت در /data/adb/scgkeg-app/engine نصب می‌شود و پوشهٔ وضعیت جداگانهٔ خود را دارد. برنامه رابطی برای اسکریپت‌های فعلی موتور است؛ منطق شکل‌دهی ترافیک نسبت به ماژول تغییری نکرده است. برنامه ۹ صفحهٔ مستقل مطابق معماری اطلاعات ماژول ارائه می‌کند.",
         "Nothing to copy" to "چیزی برای کپی نیست",
     )
 }

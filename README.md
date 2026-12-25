@@ -5,6 +5,10 @@ shaping, upload policing, per-device MAC-bound limits, captive-portal
 status, doctor diagnostics) using **root** for control and **Shizuku**
 for monitoring.
 
+The app now presents nine independent pages: Overview, Bandwidth,
+Devices, Portal, Traffic, Quotas, Diagnostics, Settings and Appearance.
+Visual identity and navigation style remain separately selectable.
+
 This is an independent fork of the SCGKEG shell engine (forked at
 module commit `b7d685a`, portal from PR #54 `c8ea12e`). The KernelSU module project
 (`geka-instinct/scgkeg`) is separate and untouched; the app keeps its
@@ -43,16 +47,25 @@ honestly too.
 - `ShizukuShell.kt` — Shizuku permission flow + a UserService (AIDL)
   running as shell uid for monitor reads.
 - `MainActivity.kt` — classic Views UI: privilege status, hotspot
-  status, global down/up limits, per-device limits, doctor, portal
-  status. Every value comes from a real engine/root/Shizuku read,
-  stamped with its read time.
+  status, global bandwidth limits, per-device limits, traffic analytics,
+  quotas, diagnostics, settings and appearance. Every value comes from a
+  real engine/root/Shizuku read, stamped with its read time.
+
+## v0.3.16: nine independent pages
+
+The former combined sections are now separate pages, with saved page
+selection migrated to the matching section: Overview, Bandwidth, Devices,
+Portal, Traffic, Quotas, Diagnostics, Settings and Appearance. The new
+Traffic page contains analytics; global quotas have their own form and
+apply action. Settings and Appearance are separate, while identity and
+navigation preferences remain independent.
 
 Requirements: Android 8.0+ (minSdk 26), rooted device for control;
 Shizuku optional, for monitoring only.
 
 ## Auto-reactivation, backup, device names (v0.3.9)
 
-About has expandable cards for:
+Settings has expandable cards for:
 
 - **Auto-reactivation** — toggles for auto-activate on device reboot
   and when the hotspot restarts (iface down→up detected by the live
@@ -79,7 +92,7 @@ About has expandable cards for:
 
 ## Languages
 
-English is the base/default language. The About language picker
+English is the base/default language. The Appearance language picker
 (dropdown, alphabetical) offers 12 languages: Chinese, Dutch,
 Egyptian Arabic, English, French, German, Italian, Japanese, Korean,
 Persian, Russian and Spanish — each labelled in the display language
@@ -145,7 +158,7 @@ false-success screenshot where a bare launch echo read as
 
 ## v0.3.14: upload-method trials, portal forcing, guest QR, privacy lock
 
-- **Upload limit methods** (About): switchable five-minute trials with
+- **Upload limit methods** (Settings): switchable five-minute trials with
   counters and automatic revert — (1) tethering hardware acceleration
   off + upstream-interface HTB (global only), (2) BPF tethering
   offload off so per-device limits apply. Own-eBPF and own-access-point
